@@ -1,6 +1,6 @@
 """Train and evaluate a Push-T imitation policy."""
 
-from __future__ import annotations
+from hw1_imitation.evaluation import evaluate_policy
 
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -12,6 +12,9 @@ import torch
 import tyro
 import wandb
 from torch.utils.data import DataLoader
+from torch.optim.swa_utils import AveragedModel, get_ema_multi_avg_fn
+
+from torch.optim import AdamW
 
 from hw1_imitation.data import (
     Normalizer,
@@ -127,8 +130,55 @@ def run_training(config: TrainConfig) -> None:
     )
     logger = Logger(log_dir)
 
+    optimizer = AdamW(
+        model.parameters(), lr=config.lr, weight_decay=config.weight_decay
+    )
+
     ### TODO: PUT YOUR MAIN TRAINING LOOP HERE ###
 
+    ema = AveragedModel(model, multi_avg_fn=get_ema_multi_avg_fn(0.999))
+
+    step = 0
+    for _ in range(config.num_epochs):
+        for state, action_chunk in loader:
+            state, action_chunk = state.to(device), action_chunk.to(device)
+
+            optimizer.zero_grad()
+            loss = model.compute_loss(state, action_chunk)
+            loss.backward()
+            optimizer.step()
+            ema.update_parameters(model)
+
+            # eval before the loss log: Logger fixes the CSV header on the first log() call
+            if step % config.eval_interval == 0:
+                evaluate_policy(
+                    ema.module,
+                    normalizer,
+                    device,
+                    config.chunk_size,
+                    config.video_size,
+                    config.num_video_episodes,
+                    config.flow_num_steps,
+                    step,
+                    logger,
+                )
+                model.train()
+            if step % config.log_interval == 0:
+                logger.log({"train/loss": loss.item()}, step=step)
+
+            step += 1
+
+    evaluate_policy(
+        ema.module,
+        normalizer,
+        device,
+        config.chunk_size,
+        config.video_size,
+        config.num_video_episodes,
+        config.flow_num_steps,
+        step,
+        logger,
+    )
     logger.dump_for_grading()
 
 
