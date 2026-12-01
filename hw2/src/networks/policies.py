@@ -59,23 +59,25 @@ class MLPPolicy(nn.Module):
     @torch.no_grad()
     def get_action(self, obs: np.ndarray) -> np.ndarray:
         """Takes a single observation (as a numpy array) and returns a single action (as a numpy array)."""
-        # TODO: implement get_action
-        action = None
+        # implement get_action
+        action = ptu.to_numpy(self.forward(ptu.from_numpy(obs)).sample())
 
         return action
 
-    def forward(self, obs: torch.FloatTensor):
+    def forward(self, obs: torch.FloatTensor) -> torch.distributions.Distribution:
         """
         This function defines the forward pass of the network.  You can return anything you want, but you should be
         able to differentiate through it. For example, you can return a torch.FloatTensor. You can also return more
         flexible objects, such as a `torch.distributions.Distribution` object. It's up to you!
         """
         if self.discrete:
-            # TODO: define the forward pass for a policy with a discrete action space.
-            pass
+            # define the forward pass for a policy with a discrete action space.
+            return torch.distributions.Categorical(logits=self.logits_net(obs))
         else:
-            # TODO: define the forward pass for a policy with a continuous action space.
-            pass
+            # define the forward pass for a policy with a continuous action space.
+            return torch.distributions.Independent(
+                torch.distributions.Normal(self.mean_net(obs), self.logstd.exp()), 1
+            )
 
     def update(self, obs: np.ndarray, actions: np.ndarray, *args, **kwargs) -> dict:
         """
@@ -99,11 +101,15 @@ class MLPPolicyPG(MLPPolicy):
         actions = ptu.from_numpy(actions)
         advantages = ptu.from_numpy(advantages)
 
-        # TODO: compute the policy gradient actor loss
-        loss = None
+        self.optimizer.zero_grad()
 
-        # TODO: perform an optimizer step
-        pass
+        # compute the policy gradient actor loss
+        log_pi = self.forward(obs).log_prob(actions)
+        loss = -(log_pi * advantages).mean()
+
+        # perform an optimizer step
+        loss.backward()
+        self.optimizer.step()
 
         return {
             "Actor Loss": loss.item(),
