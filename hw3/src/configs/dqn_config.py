@@ -1,17 +1,14 @@
-from typing import Optional, Tuple
-
 import gym
-from gym.wrappers.record_episode_statistics import RecordEpisodeStatistics
-from gym.wrappers.frame_stack import FrameStack
-
 import numpy as np
 import torch
 import torch.nn as nn
+from gym.wrappers.frame_stack import FrameStack
+from gym.wrappers.record_episode_statistics import RecordEpisodeStatistics
 
 from configs.schedule import (
+    ConstantSchedule,
     LinearSchedule,
     PiecewiseSchedule,
-    ConstantSchedule,
 )
 from infrastructure import pytorch_util as ptu
 from networks.critics import DQNCritic
@@ -19,20 +16,20 @@ from networks.critics import DQNCritic
 
 def basic_dqn_config(
     env_name: str,
-    exp_name: Optional[str] = None,
+    exp_name: str | None = None,
     hidden_size: int = 64,
     num_layers: int = 2,
     learning_rate: float = 1e-3,
     total_steps: int = 1000000,
     discount: float = 0.99,
     target_update_period: int = 1000,
-    clip_grad_norm: Optional[float] = None,
+    clip_grad_norm: float | None = None,
     use_double_q: bool = False,
     learning_starts: int = 20000,
     batch_size: int = 128,
-    **kwargs
+    **kwargs,
 ):
-    def make_critic(observation_shape: Tuple[int, ...], num_actions: int) -> nn.Module:
+    def make_critic(observation_shape: tuple[int, ...], num_actions: int) -> nn.Module:
         return DQNCritic(
             observation_shape=observation_shape,
             num_actions=num_actions,
@@ -98,19 +95,19 @@ class PreprocessAtari(nn.Module):
 
 def atari_dqn_config(
     env_name: str,
-    exp_name: Optional[str] = None,
+    exp_name: str | None = None,
     learning_rate: float = 1e-4,
     adam_eps: float = 1e-4,
     total_steps: int = 1000000,
     discount: float = 0.99,
     target_update_period: int = 2000,
-    clip_grad_norm: Optional[float] = 10.0,
+    clip_grad_norm: float | None = 10.0,
     use_double_q: bool = False,
     learning_starts: int = 20000,
     batch_size: int = 32,
     **kwargs,
 ):
-    def make_critic(observation_shape: Tuple[int, ...], num_actions: int) -> nn.Module:
+    def make_critic(observation_shape: tuple[int, ...], num_actions: int) -> nn.Module:
         assert observation_shape == (
             4,
             84,
@@ -162,7 +159,9 @@ def atari_dqn_config(
     try:
         from infrastructure.atari_wrappers import wrap_deepmind
     except ImportError:
-        raise ImportError("Please install atari dependencies: pip install gym[atari,accept-rom-license]")
+        raise ImportError(
+            "Please install atari dependencies: pip install gym[atari,accept-rom-license]"
+        )
 
     def make_env(eval=False, render=False):
         return wrap_deepmind(
@@ -170,7 +169,9 @@ def atari_dqn_config(
         )
 
     # Shorten env_name if it's too long (e.g., MsPacmanNoFrameskip-v0 -> MsPacman)
-    short_env_name = env_name.replace("NoFrameskip-v0", "").replace("NoFrameskip-v4", "")
+    short_env_name = env_name.replace("NoFrameskip-v0", "").replace(
+        "NoFrameskip-v4", ""
+    )
 
     log_string = "{}_{}".format(
         short_env_name,
