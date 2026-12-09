@@ -1,8 +1,8 @@
-import numpy as np
 import gym
+import numpy as np
 from gym import spaces
-from gym.wrappers.frame_stack import FrameStack
 from gym.wrappers.atari_preprocessing import AtariPreprocessing
+from gym.wrappers.frame_stack import FrameStack
 from gym.wrappers.record_episode_statistics import RecordEpisodeStatistics
 
 

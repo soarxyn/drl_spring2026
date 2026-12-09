@@ -198,8 +198,104 @@ def atari_dqn_config(
     }
 
 
+def mario_dqn_config(
+    env_name: str,
+    exp_name: str | None = None,
+    learning_rate: float = 1e-4,
+    adam_eps: float = 1e-4,
+    total_steps: int = 1000000,
+    discount: float = 0.99,
+    target_update_period: int = 2000,
+    clip_grad_norm: float | None = 10.0,
+    use_double_q: bool = False,
+    learning_starts: int = 20000,
+    batch_size: int = 32,
+    **kwargs,
+):
+    def make_critic(observation_shape: tuple[int, ...], num_actions: int) -> nn.Module:
+        assert observation_shape == (
+            4,
+            84,
+            84,
+        ), f"Observation shape: {observation_shape}"
+
+        return nn.Sequential(
+            PreprocessAtari(),
+            nn.Conv2d(in_channels=4, out_channels=32, kernel_size=8, stride=4),
+            nn.ReLU(),
+            nn.Conv2d(in_channels=32, out_channels=64, kernel_size=4, stride=2),
+            nn.ReLU(),
+            nn.Conv2d(in_channels=64, out_channels=64, kernel_size=3, stride=1),
+            nn.ReLU(),
+            nn.Flatten(),
+            nn.Linear(3136, 512),  # 3136 hard-coded based on img size + CNN layers
+            nn.ReLU(),
+            nn.Linear(512, num_actions),
+        ).to(ptu.device)
+
+    def make_optimizer(params: torch.nn.ParameterList) -> torch.optim.Optimizer:
+        return torch.optim.Adam(params, lr=learning_rate, eps=adam_eps)
+
+    def make_lr_schedule(
+        optimizer: torch.optim.Optimizer,
+    ) -> torch.optim.lr_scheduler._LRScheduler:
+        return torch.optim.lr_scheduler.LambdaLR(
+            optimizer,
+            PiecewiseSchedule(
+                [
+                    (0, 1),
+                    (20000, 1),
+                    (total_steps / 2, 5e-1),
+                ],
+                outside_value=5e-1,
+            ).value,
+        )
+
+    exploration_schedule = PiecewiseSchedule(
+        [
+            (0, 1.0),
+            (total_steps / 5, 0.1),
+            (total_steps / 2, 0.05),
+        ],
+        outside_value=0.05,
+    )
+
+    # Import here to avoid circular imports and to make atari wrappers optional
+    try:
+        from infrastructure.mario_wrappers import make_mario_env
+    except ImportError:
+        raise ImportError(
+            "Please install atari dependencies: pip install gym[atari,accept-rom-license]"
+        )
+
+    def make_env(eval=False, render=False):
+        return make_mario_env(env_name)
+
+    log_string = f"{env_name}_{exp_name or 'dqn'}"
+
+    return {
+        "agent_kwargs": {
+            "make_critic": make_critic,
+            "make_optimizer": make_optimizer,
+            "make_lr_schedule": make_lr_schedule,
+            "discount": discount,
+            "target_update_period": target_update_period,
+            "clip_grad_norm": clip_grad_norm,
+            "use_double_q": use_double_q,
+        },
+        "log_name": log_string,
+        "exploration_schedule": exploration_schedule,
+        "make_env": make_env,
+        "total_steps": total_steps,
+        "batch_size": batch_size,
+        "learning_starts": learning_starts,
+        **kwargs,
+    }
+
+
 # Config registry
 configs = {
     "dqn_basic": basic_dqn_config,
     "dqn_atari": atari_dqn_config,
+    "dqn_mario": mario_dqn_config,
 }

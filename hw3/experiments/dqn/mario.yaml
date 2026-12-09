@@ -1,0 +1,13 @@
+base_config: dqn_mario
+env_name: SuperMarioBros-1-1-v0
+exp_name: dqn
+learning_rate: 0.0001
+adam_eps: 0.0001
+total_steps: 2000000        
+discount: 0.99
+target_update_period: 4000
+clip_grad_norm: 10.0
+use_double_q: true
+learning_starts: 20000
+batch_size: 128
+train_freq: 4  # keep target_update_period a multiple of this, or the target never syncs

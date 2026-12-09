@@ -23,6 +23,8 @@ def run_training_loop(config: dict, logger: Logger, args: argparse.Namespace):
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     ptu.init_gpu(use_gpu=not args.no_gpu, gpu_id=args.which_gpu)
+    torch.backends.cudnn.benchmark = True
+    torch.set_float32_matmul_precision("high")
 
     # make the gym environment
     env = config["make_env"](eval=False)
@@ -80,6 +82,9 @@ def run_training_loop(config: dict, logger: Logger, args: argparse.Namespace):
 
     reset_env_training()
 
+    train_freq = config.get("train_freq", 1)
+    update_info = None
+
     for step in tqdm.trange(config["total_steps"], dynamic_ncols=True):
         epsilon = exploration_schedule.value(step)
 
@@ -124,7 +129,7 @@ def run_training_loop(config: dict, logger: Logger, args: argparse.Namespace):
             observation = next_observation
 
         # Main DQN training loop
-        if step >= config["learning_starts"]:
+        if step >= config["learning_starts"] and step % train_freq == 0:
             batch = replay_buffer.sample(config["batch_size"])
 
             batch = ptu.from_numpy(batch)
@@ -166,7 +171,7 @@ def run_training_loop(config: dict, logger: Logger, args: argparse.Namespace):
             }
 
             # Merge training metrics if available
-            if step >= config["learning_starts"]:
+            if update_info is not None:
                 eval_metrics.update(update_info)
             logger.log(eval_metrics, step)
 
