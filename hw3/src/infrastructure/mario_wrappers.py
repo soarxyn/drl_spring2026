@@ -5,7 +5,7 @@ import numpy as np
 from gym import spaces
 from gym.wrappers.frame_stack import FrameStack
 from gym.wrappers.record_episode_statistics import RecordEpisodeStatistics
-from gym_super_mario_bros.actions import SIMPLE_MOVEMENT
+from gym_super_mario_bros.actions import RIGHT_ONLY
 from nes_py.wrappers import JoypadSpace
 
 
@@ -34,6 +34,35 @@ class SkipActionWrapper(gym.Wrapper):
         return (obs, total_reward, done, info)
 
 
+class StuckWrapper(gym.Wrapper):
+    def __init__(self, env, patience: int = 100):
+        super().__init__(env)
+
+        self.best_x = 0
+        self.stuck_counter = 0
+        self.patience = patience
+
+    def reset(self, **kwargs):
+        self.best_x = 0
+        self.stuck_counter = 0
+
+        return self.env.reset(**kwargs)
+
+    def step(self, ac):
+        obs, reward, done, info = self.env.step(ac)
+
+        if info["x_pos"] > self.best_x:
+            self.best_x = info["x_pos"]
+            self.stuck_counter = 0
+        else:
+            self.stuck_counter += 1
+
+        if self.stuck_counter >= self.patience:
+            done = True
+
+        return obs, reward, done, info
+
+
 class ClipRewardEnv(gym.RewardWrapper):
     def __init__(self, env):
         gym.RewardWrapper.__init__(self, env)
@@ -45,9 +74,10 @@ class ClipRewardEnv(gym.RewardWrapper):
 
 def make_mario_env(env_name: str, eval: bool = False, render: bool = False):
     env = gym_super_mario_bros.make(env_name)
-    env = JoypadSpace(env, SIMPLE_MOVEMENT)
-    env = RecordEpisodeStatistics(env)
+    env = JoypadSpace(env, RIGHT_ONLY)
     env = SkipActionWrapper(env)
+    env = StuckWrapper(env)
+    env = RecordEpisodeStatistics(env)
     env = ClipRewardEnv(env)
     env = GrayscaleResizeEnv(env)
     env = FrameStack(env, 4)
